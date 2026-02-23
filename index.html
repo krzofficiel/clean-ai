@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>CLEAN.AI v3</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#08080c; --surface:#0f0f15; --card:#14141c; --border:#1e1e2a;
+  --accent:#00ff87; --accent2:#00cfff; --warn:#ffb800; --danger:#ff4757;
+  --text:#f0f0f0; --muted:#55556a; --muted2:#9090a8;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html,body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;overflow-x:hidden;min-height:100%}
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse at 10% 20%,rgba(0,255,135,.05),transparent 50%),radial-gradient(ellipse at 90% 80%,rgba(0,207,255,.04),transparent 50%);pointer-events:none;z-index:0}
+
+header{position:sticky;top:0;z-index:200;padding:.9rem 1.2rem;padding-top:calc(.9rem + env(safe-area-inset-top,0px));display:flex;align-items:center;justify-content:space-between;background:rgba(8,8,12,.96);backdrop-filter:blur(20px);border-bottom:1px solid var(--border)}
+.logo{font-family:'Bebas Neue',sans-serif;font-size:1.5rem;letter-spacing:.1em;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.badge{display:flex;align-items:center;gap:5px;font-size:.72rem;color:var(--muted2)}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--accent);animation:blink 2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+.wrap{position:relative;z-index:1;max-width:420px;margin:0 auto;padding:1rem 1rem 5rem}
+
+/* CARDS */
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:1.2rem;margin-bottom:1rem;position:relative;overflow:hidden}
+.card.at::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.sec-label{font-size:.68rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:.8rem;display:flex;align-items:center;gap:5px}
+
+/* UPLOAD */
+.upload-zone{border:2px dashed var(--border);border-radius:14px;padding:2rem 1rem;text-align:center;cursor:pointer;background:var(--surface);position:relative;transition:all .2s}
+.upload-zone:active{border-color:var(--accent);background:rgba(0,255,135,.04)}
+.upload-zone input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.upload-icon{font-size:2.5rem;margin-bottom:.6rem;display:block}
+
+/* ===== VIDEO PLAYER 9:16 ===== */
+.player-wrap{display:none;margin-bottom:1rem;position:relative}
+
+.video-container{
+  position:relative;
+  width:100%;
+  aspect-ratio:9/16;
+  background:#000;
+  border-radius:14px;
+  overflow:hidden;
+  touch-action:none;
+}
+
+.video-container video{
+  position:absolute;inset:0;
+  width:100%;height:100%;
+  object-fit:cover;
+  pointer-events:none;
+}
+
+/* Draw canvas on top of video */
+#drawCanvas{
+  position:absolute;inset:0;
+  width:100%;height:100%;
+  z-index:10;
+  cursor:crosshair;
+  touch-action:none;
+}
+
+/* Zone boxes drawn */
+.drawn-zone{
+  position:absolute;
+  border:2px solid var(--accent);
+  background:rgba(0,255,135,.15);
+  border-radius:3px;
+  z-index:11;
+  pointer-events:none;
+}
+
+/* Brush cursor indicator */
+#brushCursor{
+  position:absolute;
+  border:2px solid var(--accent);
+  border-radius:50%;
+  pointer-events:none;
+  z-index:12;
+  display:none;
+  transform:translate(-50%,-50%);
+}
+
+/* Controls bar */
+.player-controls{
+  background:rgba(14,14,20,.95);
+  border-radius:0 0 14px 14px;
+  padding:.8rem 1rem;
+  display:flex;
+  flex-direction:column;
+  gap:.6rem;
+}
+
+/* Scrubber */
+.scrubber-row{display:flex;align-items:center;gap:.6rem}
+.timecode{font-size:.72rem;font-family:'Bebas Neue',sans-serif;letter-spacing:.05em;color:var(--muted2);white-space:nowrap;min-width:65px;text-align:center}
+.scrubber{-webkit-appearance:none;flex:1;height:4px;background:var(--border);border-radius:4px;outline:none;cursor:pointer}
+.scrubber::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);cursor:pointer;box-shadow:0 0 5px rgba(0,255,135,.5)}
+
+/* Play controls */
+.ctrl-row{display:flex;align-items:center;justify-content:center;gap:.8rem}
+.ctrl-btn{background:rgba(255,255,255,.08);border:1px solid var(--border);color:var(--text);width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:1rem;transition:all .15s;flex-shrink:0}
+.ctrl-btn:active{background:rgba(0,255,135,.15);border-color:var(--accent)}
+.ctrl-btn.play{width:48px;height:48px;font-size:1.2rem;background:rgba(0,255,135,.12);border-color:var(--accent)}
+
+/* Tool selector */
+.tools-row{display:flex;gap:.5rem}
+.tool-btn{flex:1;background:var(--surface);border:1px solid var(--border);color:var(--muted2);padding:.6rem .4rem;border-radius:10px;text-align:center;cursor:pointer;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:500;transition:all .15s;display:flex;flex-direction:column;align-items:center;gap:3px}
+.tool-btn .ti{font-size:1.1rem}
+.tool-btn.active{background:rgba(0,255,135,.08);border-color:var(--accent);color:var(--accent)}
+.tool-btn.active-brush{background:rgba(0,207,255,.08);border-color:var(--accent2);color:var(--accent2)}
+
+/* Brush size */
+#brushControls{display:none;margin-top:.6rem}
+.brush-row{display:flex;align-items:center;gap:.7rem}
+.brush-row label{font-size:.72rem;color:var(--muted2);white-space:nowrap}
+input[type="range"].bslider{-webkit-appearance:none;flex:1;height:4px;background:var(--border);border-radius:4px;outline:none}
+input[type="range"].bslider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent2);cursor:pointer}
+.bval{font-size:.72rem;color:var(--accent2);font-weight:700;min-width:30px;text-align:right}
+
+/* Zone list */
+.zone-list{display:flex;flex-direction:column;gap:.4rem;margin-top:.8rem}
+.zone-item{display:flex;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.5rem .8rem;font-size:.8rem}
+.zone-item-label{color:var(--muted2)}
+.zone-del{background:none;border:none;color:var(--danger);cursor:pointer;font-size:1rem;padding:2px 6px}
+.zone-empty{font-size:.8rem;color:var(--muted);text-align:center;padding:.8rem;font-style:italic}
+
+/* METHODS */
+.methods{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.7rem}
+.method-btn{background:var(--surface);border:1px solid var(--border);color:var(--muted2);padding:.7rem .4rem;border-radius:10px;text-align:center;cursor:pointer;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:500;transition:all .15s}
+.method-btn .mi{font-size:1.2rem;display:block;margin-bottom:.2rem}
+.method-btn.active{background:rgba(0,255,135,.08);border-color:var(--accent);color:var(--accent)}
+.method-desc{font-size:.78rem;color:var(--muted2);line-height:1.6;padding:.7rem;background:var(--surface);border-radius:8px;margin-bottom:.7rem;display:none}
+.method-desc.show{display:block}
+.warn-box{background:rgba(255,184,0,.08);border:1px solid rgba(255,184,0,.25);border-radius:9px;padding:.7rem .9rem;font-size:.78rem;color:var(--warn);line-height:1.6;margin-bottom:.7rem;display:none}
+.warn-box.show{display:block}
+#colorOptions{display:none;margin-bottom:.7rem}
+.color-row{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.5rem}
+.swatch{width:30px;height:30px;border-radius:7px;cursor:pointer;border:2px solid transparent;transition:transform .15s,border-color .15s}
+.swatch.active{border-color:#fff;transform:scale(1.15)}
+.custom-c{display:flex;align-items:center;gap:.5rem;font-size:.75rem;color:var(--muted2)}
+input[type="color"]{width:36px;height:28px;border:none;background:none;cursor:pointer;border-radius:5px}
+
+/* Sliders */
+.slider-row{display:flex;align-items:center;gap:.6rem;margin-bottom:.5rem}
+.slider-row label{font-size:.72rem;color:var(--muted2);min-width:70px;white-space:nowrap}
+input[type="range"]{-webkit-appearance:none;flex:1;height:4px;background:var(--border);border-radius:4px;outline:none}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);cursor:pointer}
+.sval{font-size:.72rem;color:var(--accent);font-weight:700;min-width:32px;text-align:right}
+
+/* PROCESS BTN */
+.process-btn{width:100%;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#000;border:none;padding:1.1rem;border-radius:14px;font-family:'Bebas Neue',sans-serif;font-size:1.2rem;letter-spacing:.18em;cursor:pointer;transition:transform .15s;margin-bottom:1rem;display:none}
+.process-btn:active{transform:scale(.98)}
+.process-btn:disabled{opacity:.35}
+
+/* PROGRESS */
+.prog-card{display:none;text-align:center;padding:1.8rem}
+.prog-card.show{display:block}
+.spinner{width:36px;height:36px;margin:0 auto .8rem;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.prog-bar-track{background:var(--surface);border-radius:5px;height:5px;overflow:hidden;margin:.8rem 0}
+.prog-bar-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:5px;width:0%;transition:width .4s}
+.prog-title{font-family:'Bebas Neue',sans-serif;font-size:1.3rem;letter-spacing:.1em}
+.prog-sub{font-size:.8rem;color:var(--muted2);margin-top:.2rem}
+
+/* RESULT */
+.result-card{display:none}
+.result-card.show{display:block}
+.res-preview{border-radius:12px;overflow:hidden;background:#000;margin-bottom:.8rem;aspect-ratio:9/16}
+.res-preview video{width:100%;height:100%;object-fit:cover;display:block}
+.dl-btn{width:100%;background:var(--accent);color:#000;border:none;padding:1rem;border-radius:12px;font-family:'Bebas Neue',sans-serif;font-size:1.1rem;letter-spacing:.15em;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;text-decoration:none;transition:filter .15s}
+.dl-btn:active{filter:brightness(.85)}
+.restart-btn{width:100%;margin-top:.6rem;background:transparent;border:1px solid var(--border);color:var(--muted2);padding:.8rem;border-radius:12px;font-family:'Syne',sans-serif;font-size:.88rem;font-weight:500;cursor:pointer}
+
+.alert{border-radius:10px;padding:.8rem 1rem;font-size:.82rem;line-height:1.5;display:none;margin-bottom:.8rem}
+.alert.error{background:rgba(255,71,87,.1);border:1px solid rgba(255,71,87,.25);color:var(--danger)}
+.alert.show{display:block}
+
+.info-bar{background:rgba(0,207,255,.06);border:1px solid rgba(0,207,255,.15);border-radius:10px;padding:.8rem 1rem;font-size:.78rem;color:var(--accent2);line-height:1.5;margin-bottom:1rem;display:flex;gap:.5rem}
+
+.toggle-header{display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:.2rem 0;margin-bottom:.3rem}
+.toggle-title{font-size:.72rem;color:var(--muted2);font-weight:600;letter-spacing:.08em}
+.toggle-arrow{color:var(--muted);font-size:.75rem;transition:transform .2s}
+.toggle-arrow.open{transform:rotate(180deg)}
+.toggle-body{display:none;padding-top:.5rem}
+.toggle-body.open{display:block}
+
+canvas#offscreen{display:none}
+video#srcVid{display:none}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">CLEAN.AI</div>
+  <div class="badge"><span class="dot"></span>100% Local — v3</div>
+</header>
+
+<div class="wrap">
+
+  <div class="info-bar">🔒 <span>Traitement 100% sur ton iPhone. Gratuit, illimité, privé.</span></div>
+
+  <!-- STEP 1: Upload -->
+  <div class="card at" id="uploadCard">
+    <div class="sec-label">📁 Étape 1 — Importer</div>
+
+    <!-- Method 1: standard file input -->
+    <label for="fileInput" style="display:block">
+      <div class="upload-zone" id="uploadZone">
+        <span class="upload-icon">🎬</span>
+        <div style="font-size:.95rem;font-weight:600;margin-bottom:.3rem">Appuie ici pour choisir</div>
+        <div style="font-size:.78rem;color:var(--muted2)">Depuis ta Galerie ou Fichiers</div>
+      </div>
+    </label>
+    <input type="file" id="fileInput" accept="video/*,video/mp4,video/quicktime,video/mov" capture style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" onchange="handleFile(event)">
+
+    <!-- Method 2: URL input fallback -->
+    <div style="margin-top:.8rem">
+      <div style="font-size:.7rem;color:var(--muted);text-align:center;margin-bottom:.6rem;letter-spacing:.08em">— OU COLLE UNE URL VIDÉO —</div>
+      <div style="display:flex;gap:.5rem">
+        <input type="url" id="urlInput" placeholder="https://... (lien direct .mp4)" style="flex:1;background:var(--surface);border:1px solid var(--border);color:var(--text);padding:.7rem 1rem;border-radius:10px;font-family:'Syne',sans-serif;font-size:.82rem;outline:none">
+        <button onclick="loadFromUrl()" style="background:var(--accent);color:#000;border:none;padding:.7rem 1rem;border-radius:10px;font-family:'Bebas Neue',sans-serif;font-size:.9rem;letter-spacing:.1em;cursor:pointer;white-space:nowrap">GO</button>
+      </div>
+    </div>
+
+    <div id="loadError" style="display:none;margin-top:.6rem;background:rgba(255,71,87,.1);border:1px solid rgba(255,71,87,.25);border-radius:8px;padding:.7rem;font-size:.78rem;color:#ff4757;line-height:1.5"></div>
+  </div>
+
+  <!-- STEP 2: Player + Zone selection -->
+  <div class="card" id="playerCard" style="display:none">
+    <div class="sec-label">🎬 Étape 2 — Positionne les zones</div>
+
+    <!-- 9:16 Video + Draw canvas -->
+    <div class="player-wrap" id="playerWrap">
+      <div class="video-container" id="videoContainer">
+        <video id="videoEl" muted playsinline loop></video>
+        <canvas id="drawCanvas"></canvas>
+        <div id="brushCursor"></div>
+      </div>
+
+      <!-- Player controls -->
+      <div class="player-controls">
+        <!-- Scrubber -->
+        <div class="scrubber-row">
+          <span class="timecode" id="tcCurrent">0:00</span>
+          <input type="range" class="scrubber" id="scrubber" min="0" max="1000" value="0" oninput="scrub(this.value)">
+          <span class="timecode" id="tcTotal">0:00</span>
+        </div>
+        <!-- Playback -->
+        <div class="ctrl-row">
+          <div class="ctrl-btn" onclick="skipFrame(-1)" title="-1 frame">⏮</div>
+          <div class="ctrl-btn" onclick="skip(-5)">⏪</div>
+          <div class="ctrl-btn play" id="playBtn" onclick="togglePlay()">▶</div>
+          <div class="ctrl-btn" onclick="skip(5)">⏩</div>
+          <div class="ctrl-btn" onclick="skipFrame(1)" title="+1 frame">⏭</div>
+        </div>
+        <!-- Tools -->
+        <div class="tools-row">
+          <div class="tool-btn active" id="toolZone" onclick="setTool('zone')">
+            <span class="ti">⬜</span>Zone
+          </div>
+          <div class="tool-btn" id="toolBrush" onclick="setTool('brush')">
+            <span class="ti">🖌️</span>Pinceau
+          </div>
+          <div class="tool-btn" id="toolClear" onclick="clearAllZones()">
+            <span class="ti">🗑️</span>Effacer
+          </div>
+        </div>
+        <!-- Brush controls -->
+        <div id="brushControls">
+          <div class="brush-row">
+            <label>Taille pinceau</label>
+            <input type="range" class="bslider" id="brushSize" min="5" max="80" value="20" oninput="updateBrushSize()">
+            <span class="bval" id="brushVal">20px</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Zone list -->
+    <div id="zoneListWrap">
+      <div class="sec-label" style="margin-bottom:.4rem">📍 Zones sélectionnées</div>
+      <div class="zone-list" id="zoneList">
+        <div class="zone-empty" id="zoneEmpty">Aucune zone — dessine sur la vidéo</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3: Method -->
+  <div class="card" id="methodCard" style="display:none">
+    <div class="sec-label">🛠 Étape 3 — Méthode</div>
+    <div class="methods">
+      <div class="method-btn" id="m-blur" onclick="setMethod('blur')"><span class="mi">🌫️</span>Flouter</div>
+      <div class="method-btn" id="m-color" onclick="setMethod('color')"><span class="mi">🎨</span>Couleur unie</div>
+      <div class="method-btn" id="m-crop" onclick="setMethod('crop')"><span class="mi">✂️</span>Recadrer</div>
+      <div class="method-btn" id="m-fill" onclick="setMethod('fill')"><span class="mi">🪄</span>Remplir<br><small style="font-size:.6rem;opacity:.6">expérimental</small></div>
+    </div>
+    <div class="method-desc" id="methodDesc"></div>
+    <div class="warn-box" id="warnFill">⚠️ <strong>Avertissement</strong> — "Remplir" reconstruit le fond par approximation. Résultats variables selon la complexité du fond. Préfère "Flouter" ou "Couleur unie" pour un résultat garanti.</div>
+    <div id="colorOptions">
+      <div class="sec-label" style="margin-top:.3rem">Couleur</div>
+      <div class="color-row">
+        <div class="swatch active" style="background:#000" onclick="setColor('#000000',this)"></div>
+        <div class="swatch" style="background:#fff;border-color:#333" onclick="setColor('#ffffff',this)"></div>
+        <div class="swatch" style="background:#1a1a2e" onclick="setColor('#1a1a2e',this)"></div>
+        <div class="swatch" style="background:#ff4757" onclick="setColor('#ff4757',this)"></div>
+        <div class="swatch" style="background:#00ff87" onclick="setColor('#00ff87',this)"></div>
+        <div class="swatch" style="background:#00cfff" onclick="setColor('#00cfff',this)"></div>
+        <div class="swatch" style="background:#ffb800" onclick="setColor('#ffb800',this)"></div>
+      </div>
+      <div class="custom-c">
+        <label>Personnalisée :</label>
+        <input type="color" id="customColor" value="#000000" onchange="setColor(this.value,null)">
+      </div>
+    </div>
+  </div>
+
+  <div class="alert error" id="mainAlert"></div>
+  <button class="process-btn" id="processBtn" onclick="process()">🚀 SUPPRIMER LE FILIGRANE</button>
+
+  <!-- Progress -->
+  <div class="card prog-card" id="progCard">
+    <div class="spinner"></div>
+    <div class="prog-title" id="progTitle">Traitement...</div>
+    <div class="prog-sub" id="progSub">Initialisation</div>
+    <div class="prog-bar-track"><div class="prog-bar-fill" id="progBar"></div></div>
+    <p style="margin-top:.8rem;font-size:.75rem;color:var(--muted)">⏱ Quelques secondes selon la durée</p>
+  </div>
+
+  <!-- Result -->
+  <div class="card result-card" id="resultCard">
+    <div class="sec-label" style="color:var(--accent)">✅ Filigrane supprimé !</div>
+    <div class="res-preview"><video id="resultVideo" autoplay muted loop playsinline controls></video></div>
+    <a id="dlBtn" class="dl-btn" download="clean.mp4">⬇️ TÉLÉCHARGER</a>
+    <button class="restart-btn" onclick="restart()">🔄 Nouvelle vidéo</button>
+  </div>
+
+</div>
+
+<canvas id="offscreen"></canvas>
+<video id="srcVid" muted playsinline></video>
+
+<script>
+// ===== STATE =====
+let videoFile = null;
+let method = null;
+let fillColor = '#000000';
+let tool = 'zone'; // 'zone' or 'brush'
+let brushSize = 20;
+let zones = []; // [{x,y,w,h,type:'rect'|'brush', points:[]}]
+let isPlaying = false;
+let videoDuration = 0;
+let videoNativeW = 0, videoNativeH = 0;
+
+// Drawing state
+let isDrawing = false;
+let drawStart = null;
+let currentBrushPoints = [];
+let rafId = null;
+
+const descs = {
+  blur:  '🌫️ <strong>Flouter</strong> — Flou fort sur chaque zone marquée.',
+  color: '🎨 <strong>Couleur unie</strong> — Recouvre les zones avec la couleur choisie.',
+  crop:  '✂️ <strong>Recadrer</strong> — Coupe les bords contenant les zones sélectionnées.',
+  fill:  '🪄 <strong>Remplir</strong> — Reconstruit le fond par approximation des pixels voisins.'
+};
+
+// ===== FILE =====
+function handleFile(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  videoFile = f;
+
+  const url = URL.createObjectURL(f);
+  const vid = document.getElementById('videoEl');
+  vid.src = url;
+  vid.load();
+
+  vid.onloadedmetadata = () => {
+    videoDuration = vid.duration;
+    videoNativeW = vid.videoWidth;
+    videoNativeH = vid.videoHeight;
+    document.getElementById('tcTotal').textContent = fmtTime(videoDuration);
+    document.getElementById('playerWrap').style.display = 'block';
+    document.getElementById('playerCard').style.display = 'block';
+    document.getElementById('methodCard').style.display = 'block';
+    initDrawCanvas();
+    setupScrubber();
+    vid.play();
+    isPlaying = true;
+    document.getElementById('playBtn').textContent = '⏸';
+    startTimeUpdate();
+    checkReady();
+  };
+}
+
+function fmtTime(s) {
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return m + ':' + String(sec).padStart(2,'0');
+}
+
+// ===== PLAYER =====
+function togglePlay() {
+  const vid = document.getElementById('videoEl');
+  if (isPlaying) { vid.pause(); isPlaying = false; document.getElementById('playBtn').textContent = '▶'; }
+  else { vid.play(); isPlaying = true; document.getElementById('playBtn').textContent = '⏸'; }
+}
+
+function skip(sec) {
+  const vid = document.getElementById('videoEl');
+  vid.currentTime = Math.max(0, Math.min(videoDuration, vid.currentTime + sec));
+}
+
+function skipFrame(dir) {
+  const vid = document.getElementById('videoEl');
+  vid.currentTime = Math.max(0, Math.min(videoDuration, vid.currentTime + dir * (1/30)));
+}
+
+function scrub(val) {
+  const vid = document.getElementById('videoEl');
+  vid.currentTime = (val / 1000) * videoDuration;
+}
+
+function setupScrubber() {
+  const vid = document.getElementById('videoEl');
+  vid.ontimeupdate = () => {
+    const pct = vid.currentTime / videoDuration * 1000;
+    document.getElementById('scrubber').value = pct;
+    document.getElementById('tcCurrent').textContent = fmtTime(vid.currentTime);
+  };
+}
+
+function startTimeUpdate() {}
+
+// ===== DRAW CANVAS =====
+function initDrawCanvas() {
+  const container = document.getElementById('videoContainer');
+  const canvas = document.getElementById('drawCanvas');
+  canvas.width = container.offsetWidth;
+  canvas.height = container.offsetHeight;
+
+  // Touch events
+  canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+  canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+  canvas.addEventListener('touchend', onTouchEnd, { passive: false });
+
+  // Mouse events (for testing)
+  canvas.addEventListener('mousedown', onMouseDown);
+  canvas.addEventListener('mousemove', onMouseMove);
+  canvas.addEventListener('mouseup', onMouseUp);
+}
+
+function getCanvasPos(e, isTouch) {
+  const canvas = document.getElementById('drawCanvas');
+  const rect = canvas.getBoundingClientRect();
+  const clientX = isTouch ? e.touches[0].clientX : e.clientX;
+  const clientY = isTouch ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * (canvas.width / rect.width),
+    y: (clientY - rect.top) * (canvas.height / rect.height)
+  };
+}
+
+function onTouchStart(e) { e.preventDefault(); startDraw(getCanvasPos(e, true)); }
+function onTouchMove(e) { e.preventDefault(); moveDraw(getCanvasPos(e, true)); }
+function onTouchEnd(e) { e.preventDefault(); endDraw(); }
+function onMouseDown(e) { startDraw(getCanvasPos(e, false)); }
+function onMouseMove(e) {
+  const pos = getCanvasPos(e, false);
+  updateBrushCursor(pos);
+  if (isDrawing) moveDraw(pos);
+}
+function onMouseUp() { endDraw(); }
+
+function startDraw(pos) {
+  isDrawing = true;
+  drawStart = pos;
+  if (tool === 'brush') {
+    currentBrushPoints = [pos];
+    // Pause video for brush
+    const vid = document.getElementById('videoEl');
+    if (isPlaying) { vid.pause(); isPlaying = false; document.getElementById('playBtn').textContent = '▶'; }
+  }
+  redrawCanvas();
+}
+
+function moveDraw(pos) {
+  if (!isDrawing) return;
+  if (tool === 'brush') {
+    currentBrushPoints.push(pos);
+  }
+  redrawCanvas(pos);
+}
+
+function endDraw() {
+  if (!isDrawing) return;
+  isDrawing = false;
+
+  const canvas = document.getElementById('drawCanvas');
+  const cw = canvas.width, ch = canvas.height;
+
+  if (tool === 'zone' && drawStart) {
+    const endPos = drawStart; // will be updated in moveDraw
+    // Get final rect from preview
+    const ctx = canvas.getContext('2d');
+    // Zone saved from last moveDraw
+    if (window._lastDrawPos) {
+      const x = Math.min(drawStart.x, window._lastDrawPos.x);
+      const y = Math.min(drawStart.y, window._lastDrawPos.y);
+      const w = Math.abs(drawStart.x - window._lastDrawPos.x);
+      const h = Math.abs(drawStart.y - window._lastDrawPos.y);
+      if (w > 5 && h > 5) {
+        zones.push({
+          type: 'rect',
+          x: x/cw, y: y/ch, w: w/cw, h: h/ch,
+          label: `Zone ${zones.length + 1}`
+        });
+        updateZoneList();
+        checkReady();
+      }
+    }
+  } else if (tool === 'brush' && currentBrushPoints.length > 0) {
+    zones.push({
+      type: 'brush',
+      points: currentBrushPoints.map(p => ({ x: p.x / cw, y: p.y / ch })),
+      size: brushSize / Math.max(cw, ch),
+      label: `Pinceau ${zones.length + 1}`
+    });
+    currentBrushPoints = [];
+    updateZoneList();
+    checkReady();
+  }
+
+  window._lastDrawPos = null;
+  redrawCanvas();
+}
+
+function moveDraw(pos) {
+  if (!isDrawing) return;
+  window._lastDrawPos = pos;
+  if (tool === 'brush') currentBrushPoints.push(pos);
+  redrawCanvas(pos);
+}
+
+function redrawCanvas(currentPos) {
+  const canvas = document.getElementById('drawCanvas');
+  const ctx = canvas.getContext('2d');
+  const cw = canvas.width, ch = canvas.height;
+  ctx.clearRect(0, 0, cw, ch);
+
+  // Draw saved zones
+  zones.forEach((z, i) => {
+    if (z.type === 'rect') {
+      ctx.strokeStyle = '#00ff87';
+      ctx.fillStyle = 'rgba(0,255,135,0.15)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(z.x*cw, z.y*ch, z.w*cw, z.h*ch, 3);
+      ctx.fill();
+      ctx.stroke();
+      // Label
+      ctx.fillStyle = '#00ff87';
+      ctx.font = 'bold 11px Syne,sans-serif';
+      ctx.fillText(z.label, z.x*cw + 4, z.y*ch + 14);
+    } else if (z.type === 'brush') {
+      ctx.strokeStyle = 'rgba(0,207,255,0.6)';
+      ctx.fillStyle = 'rgba(0,207,255,0.25)';
+      ctx.lineWidth = z.size * Math.max(cw,ch) * 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (z.points.length > 1) {
+        ctx.beginPath();
+        ctx.moveTo(z.points[0].x*cw, z.points[0].y*ch);
+        z.points.forEach(p => ctx.lineTo(p.x*cw, p.y*ch));
+        ctx.stroke();
+      } else if (z.points.length === 1) {
+        ctx.beginPath();
+        ctx.arc(z.points[0].x*cw, z.points[0].y*ch, z.size * Math.max(cw,ch), 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+  });
+
+  // Draw current interaction
+  if (isDrawing) {
+    if (tool === 'zone' && drawStart && currentPos) {
+      const x = Math.min(drawStart.x, currentPos.x);
+      const y = Math.min(drawStart.y, currentPos.y);
+      const w = Math.abs(drawStart.x - currentPos.x);
+      const h = Math.abs(drawStart.y - currentPos.y);
+      ctx.strokeStyle = '#00ff87';
+      ctx.fillStyle = 'rgba(0,255,135,0.12)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5,3]);
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (tool === 'brush' && currentBrushPoints.length > 0) {
+      ctx.strokeStyle = 'rgba(0,207,255,0.5)';
+      ctx.lineWidth = brushSize * 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(currentBrushPoints[0].x, currentBrushPoints[0].y);
+      currentBrushPoints.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.stroke();
+    }
+  }
+}
+
+function updateBrushCursor(pos) {
+  const cursor = document.getElementById('brushCursor');
+  if (tool === 'brush') {
+    cursor.style.display = 'block';
+    cursor.style.left = pos.x + 'px';
+    cursor.style.top = pos.y + 'px';
+    cursor.style.width = (brushSize * 2) + 'px';
+    cursor.style.height = (brushSize * 2) + 'px';
+  } else {
+    cursor.style.display = 'none';
+  }
+}
+
+function updateBrushSize() {
+  brushSize = parseInt(document.getElementById('brushSize').value);
+  document.getElementById('brushVal').textContent = brushSize + 'px';
+}
+
+// ===== TOOLS =====
+function setTool(t) {
+  tool = t;
+  document.getElementById('toolZone').className = 'tool-btn' + (t==='zone'?' active':'');
+  document.getElementById('toolBrush').className = 'tool-btn' + (t==='brush'?' active-brush':'');
+  document.getElementById('brushControls').style.display = t==='brush' ? 'block' : 'none';
+  const canvas = document.getElementById('drawCanvas');
+  canvas.style.cursor = t === 'brush' ? 'none' : 'crosshair';
+  document.getElementById('brushCursor').style.display = 'none';
+}
+
+function clearAllZones() {
+  zones = [];
+  updateZoneList();
+  redrawCanvas();
+  checkReady();
+}
+
+function deleteZone(i) {
+  zones.splice(i, 1);
+  // Rename
+  zones.forEach((z,idx) => {
+    z.label = (z.type==='rect'?'Zone ':'Pinceau ') + (idx+1);
+  });
+  updateZoneList();
+  redrawCanvas();
+  checkReady();
+}
+
+function updateZoneList() {
+  const list = document.getElementById('zoneList');
+  const empty = document.getElementById('zoneEmpty');
+  if (zones.length === 0) {
+    empty.style.display = 'block';
+    list.innerHTML = '';
+    list.appendChild(empty);
+    return;
+  }
+  empty.style.display = 'none';
+  list.innerHTML = zones.map((z,i) => `
+    <div class="zone-item">
+      <span class="zone-item-label">${z.type==='rect'?'⬜':'🖌️'} ${z.label}</span>
+      <button class="zone-del" onclick="deleteZone(${i})">✕</button>
+    </div>
+  `).join('');
+}
+
+// ===== METHOD =====
+function setMethod(m) {
+  method = m;
+  document.querySelectorAll('.method-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('m-'+m).classList.add('active');
+  const d = document.getElementById('methodDesc');
+  d.innerHTML = descs[m]; d.classList.add('show');
+  document.getElementById('warnFill').classList.toggle('show', m==='fill');
+  document.getElementById('colorOptions').style.display = m==='color' ? 'block' : 'none';
+  checkReady();
+}
+
+function setColor(c, el) {
+  fillColor = c;
+  document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+  if (el) el.classList.add('active');
+}
+
+function checkReady() {
+  const ok = videoFile && method && zones.length > 0;
+  const btn = document.getElementById('processBtn');
+  btn.style.display = 'block';
+  btn.disabled = !ok;
+}
+
+// ===== PROCESSING =====
+async function process() {
+  if (!videoFile || !method || zones.length === 0) return;
+
+  document.getElementById('processBtn').style.display = 'none';
+  document.getElementById('mainAlert').classList.remove('show');
+  setProgress(5, 'Chargement...', 'Lecture de la vidéo');
+  document.getElementById('progCard').classList.add('show');
+
+  const vid = document.getElementById('videoEl');
+  vid.pause(); isPlaying = false;
+
+  try {
+    const srcVid = document.getElementById('srcVid');
+    srcVid.src = URL.createObjectURL(videoFile);
+    await new Promise((res,rej) => { srcVid.onloadedmetadata=res; srcVid.onerror=rej; });
+
+    const vw = srcVid.videoWidth;
+    const vh = srcVid.videoHeight;
+    const duration = srcVid.duration;
+    const fps = 30;
+    const totalFrames = Math.ceil(duration * fps);
+
+    setProgress(10, 'Analyse...', `${vw}×${vh} — ${totalFrames} images`);
+
+    // Output dimensions (maintain 9:16 or original)
+    let outW = vw, outH = vh;
+
+    const offscreen = document.getElementById('offscreen');
+    offscreen.width = outW;
+    offscreen.height = outH;
+    const ctx = offscreen.getContext('2d');
+
+    const stream = offscreen.captureStream(fps);
+    const chunks = [];
+    const mimeType = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' :
+                     MediaRecorder.isTypeSupported('video/webm;codecs=h264') ? 'video/webm;codecs=h264' :
+                     'video/webm';
+    const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8000000 });
+    rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+    const recDone = new Promise(res => { rec.onstop = res; });
+    rec.start(100);
+
+    srcVid.currentTime = 0;
+    await new Promise(res => { srcVid.onseeked=res; });
+    srcVid.pause();
+
+    for (let frame = 0; frame < totalFrames; frame++) {
+      const t = frame / fps;
+      if (t > duration) break;
+
+      srcVid.currentTime = t;
+      await new Promise(res => { srcVid.onseeked = res; });
+
+      ctx.clearRect(0, 0, outW, outH);
+      ctx.drawImage(srcVid, 0, 0, outW, outH);
+
+      // Apply effect on each zone
+      zones.forEach(z => {
+        if (z.type === 'rect') {
+          const rx = Math.round(z.x * outW);
+          const ry = Math.round(z.y * outH);
+          const rw = Math.round(z.w * outW);
+          const rh = Math.round(z.h * outH);
+          applyRectEffect(ctx, rx, ry, rw, rh, outW, outH);
+        } else if (z.type === 'brush') {
+          applyBrushEffect(ctx, z, outW, outH);
+        }
+      });
+
+      if (frame % 8 === 0) {
+        setProgress(10 + (frame/totalFrames)*82, 'Traitement...', `Image ${frame+1} / ${totalFrames}`);
+        await new Promise(res => setTimeout(res, 0));
+      }
+    }
+
+    rec.stop();
+    await recDone;
+
+    setProgress(96, 'Finalisation...', 'Assemblage');
+    const blob = new Blob(chunks, { type: mimeType });
+    const outUrl = URL.createObjectURL(blob);
+    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+
+    setProgress(100, '✅ Terminé !', 'Filigrane supprimé !');
+    setTimeout(() => {
+      document.getElementById('progCard').classList.remove('show');
+      document.getElementById('resultVideo').src = outUrl;
+      const dl = document.getElementById('dlBtn');
+      dl.href = outUrl;
+      dl.download = 'clean_' + (videoFile.name.replace(/\.[^.]+$/,'') || 'video') + '.' + ext;
+      document.getElementById('resultCard').classList.add('show');
+      document.getElementById('resultCard').scrollIntoView({ behavior:'smooth' });
+    }, 500);
+
+  } catch(err) {
+    document.getElementById('progCard').classList.remove('show');
+    document.getElementById('processBtn').style.display = 'block';
+    document.getElementById('mainAlert').textContent = '❌ ' + err.message;
+    document.getElementById('mainAlert').classList.add('show');
+    console.error(err);
+  }
+}
+
+function applyRectEffect(ctx, x, y, w, h, vw, vh) {
+  if (w <= 0 || h <= 0) return;
+  if (method === 'color') {
+    ctx.fillStyle = fillColor;
+    ctx.fillRect(x, y, w, h);
+  } else if (method === 'blur') {
+    const tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    const tc = tmp.getContext('2d');
+    tc.drawImage(ctx.canvas, x, y, w, h, 0, 0, w, h);
+    for (let i = 0; i < 4; i++) { tc.filter = 'blur(10px)'; tc.drawImage(tmp, 0, 0); }
+    ctx.drawImage(tmp, x, y);
+    ctx.filter = 'none';
+  } else if (method === 'fill') {
+    const margin = 10;
+    const sx = Math.max(0, x-margin), sy = Math.max(0, y-margin);
+    const sw = Math.min(vw-sx, w+margin*2), sh = Math.min(vh-sy, h+margin*2);
+    const imgData = ctx.getImageData(sx, sy, sw, sh);
+    const fillData = ctx.getImageData(x, y, w, h);
+    for (let py = 0; py < h; py++) {
+      for (let px = 0; px < w; px++) {
+        const sampleY = py < h/2 ? 0 : sh-1;
+        const sampleX = Math.min(px+margin, sw-1);
+        const si = (sampleY*sw + sampleX)*4;
+        const di = (py*w + px)*4;
+        fillData.data[di]=imgData.data[si]; fillData.data[di+1]=imgData.data[si+1];
+        fillData.data[di+2]=imgData.data[si+2]; fillData.data[di+3]=255;
+      }
+    }
+    ctx.putImageData(fillData, x, y);
+  } else if (method === 'crop') {
+    ctx.clearRect(x, y, w, h);
+  }
+}
+
+function applyBrushEffect(ctx, zone, vw, vh) {
+  if (!zone.points || zone.points.length === 0) return;
+  const bSize = zone.size * Math.max(vw, vh);
+
+  // Create mask path
+  ctx.save();
+  ctx.beginPath();
+  if (zone.points.length === 1) {
+    ctx.arc(zone.points[0].x*vw, zone.points[0].y*vh, bSize, 0, Math.PI*2);
+  } else {
+    ctx.moveTo(zone.points[0].x*vw, zone.points[0].y*vh);
+    zone.points.forEach(p => ctx.lineTo(p.x*vw, p.y*vh));
+  }
+  ctx.lineWidth = bSize * 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (method === 'color') {
+    ctx.strokeStyle = fillColor;
+    ctx.fillStyle = fillColor;
+    ctx.stroke();
+    if (zone.points.length === 1) { ctx.fill(); }
+  } else if (method === 'blur') {
+    // Clip to brush path then blur
+    ctx.clip();
+    const tmp = document.createElement('canvas');
+    tmp.width = vw; tmp.height = vh;
+    const tc = tmp.getContext('2d');
+    tc.drawImage(ctx.canvas, 0, 0);
+    for (let i = 0; i < 3; i++) { tc.filter = 'blur(10px)'; tc.drawImage(tmp, 0, 0); }
+    ctx.drawImage(tmp, 0, 0);
+    ctx.filter = 'none';
+  } else {
+    ctx.strokeStyle = fillColor || '#000';
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function setProgress(pct, title, sub) {
+  document.getElementById('progBar').style.width = pct + '%';
+  document.getElementById('progTitle').textContent = title;
+  document.getElementById('progSub').textContent = sub;
+}
+
+function restart() {
+  videoFile=null; method=null; zones=[]; fillColor='#000000'; tool='zone'; isPlaying=false;
+  document.getElementById('fileInput').value='';
+  document.getElementById('videoEl').src='';
+  document.getElementById('playerWrap').style.display='none';
+  document.getElementById('playerCard').style.display='none';
+  document.getElementById('methodCard').style.display='none';
+  document.getElementById('processBtn').style.display='none';
+  document.getElementById('resultCard').classList.remove('show');
+  document.getElementById('progCard').classList.remove('show');
+  document.getElementById('mainAlert').classList.remove('show');
+  document.querySelectorAll('.method-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('methodDesc').classList.remove('show');
+  document.getElementById('warnFill').classList.remove('show');
+  document.getElementById('zoneList').innerHTML='<div class="zone-empty" id="zoneEmpty">Aucune zone — dessine sur la vidéo</div>';
+  const canvas = document.getElementById('drawCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+window.addEventListener('resize', () => {
+  const container = document.getElementById('videoContainer');
+  const canvas = document.getElementById('drawCanvas');
+  if (canvas && container.offsetWidth > 0) {
+    const oldW = canvas.width, oldH = canvas.height;
+    canvas.width = container.offsetWidth;
+    canvas.height = container.offsetHeight;
+    // Rescale zones
+    zones.forEach(z => {
+      if (z.type==='brush') {
+        z.points = z.points.map(p => ({ x: p.x, y: p.y }));
+      }
+    });
+    redrawCanvas();
+  }
+});
+</script>
+</body>
+</html>
