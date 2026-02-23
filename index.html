@@ -710,7 +710,7 @@ async function process() {
 
   document.getElementById('processBtn').style.display = 'none';
   document.getElementById('mainAlert').classList.remove('show');
-  setProgress(5, 'Chargement...', 'Lecture de la vidéo');
+  setProgress(5, 'Chargement...', 'Préparation');
   document.getElementById('progCard').classList.add('show');
 
   const vid = document.getElementById('videoEl');
@@ -719,74 +719,88 @@ async function process() {
   try {
     const srcVid = document.getElementById('srcVid');
     srcVid.src = URL.createObjectURL(videoFile);
+    srcVid.muted = true;
+    srcVid.playbackRate = 1.0;
     await new Promise((res,rej) => { srcVid.onloadedmetadata=res; srcVid.onerror=rej; });
 
     const vw = srcVid.videoWidth;
     const vh = srcVid.videoHeight;
     const duration = srcVid.duration;
-    const fps = 30;
-    const totalFrames = Math.ceil(duration * fps);
-
-    setProgress(10, 'Analyse...', `${vw}×${vh} — ${totalFrames} images`);
-
-    // Output dimensions (maintain 9:16 or original)
     let outW = vw, outH = vh;
+
+    setProgress(10, 'Analyse...', `${vw}×${vh} — durée ${Math.round(duration)}s`);
 
     const offscreen = document.getElementById('offscreen');
     offscreen.width = outW;
     offscreen.height = outH;
     const ctx = offscreen.getContext('2d');
 
-    const stream = offscreen.captureStream(fps);
-    const chunks = [];
-    const mimeType = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' :
-                     MediaRecorder.isTypeSupported('video/webm;codecs=h264') ? 'video/webm;codecs=h264' :
+    // Use real-time playback — video plays at normal speed, we draw each frame
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' :
+                     MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' :
                      'video/webm';
-    const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8000000 });
+
+    const stream = offscreen.captureStream(); // no fps arg = match video natural rate
+    const chunks = [];
+    const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 10000000 });
     rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
     const recDone = new Promise(res => { rec.onstop = res; });
+
+    // Reset to start
+    srcVid.currentTime = 0;
+    await new Promise(res => { srcVid.onseeked = res; });
+
     rec.start(100);
 
-    srcVid.currentTime = 0;
-    await new Promise(res => { srcVid.onseeked=res; });
-    srcVid.pause();
+    // Draw loop — runs every animation frame while video plays in real time
+    let rafRunning = true;
+    let lastTime = -1;
 
-    for (let frame = 0; frame < totalFrames; frame++) {
-      const t = frame / fps;
-      if (t > duration) break;
+    function drawFrame() {
+      if (!rafRunning) return;
 
-      srcVid.currentTime = t;
-      await new Promise(res => { srcVid.onseeked = res; });
+      // Only redraw if video has new frame
+      if (srcVid.currentTime !== lastTime) {
+        lastTime = srcVid.currentTime;
+        ctx.clearRect(0, 0, outW, outH);
+        ctx.drawImage(srcVid, 0, 0, outW, outH);
 
-      ctx.clearRect(0, 0, outW, outH);
-      ctx.drawImage(srcVid, 0, 0, outW, outH);
+        // Apply effects
+        zones.forEach(z => {
+          if (z.type === 'rect') {
+            applyRectEffect(ctx,
+              Math.round(z.x*outW), Math.round(z.y*outH),
+              Math.round(z.w*outW), Math.round(z.h*outH),
+              outW, outH);
+          } else if (z.type === 'brush') {
+            applyBrushEffect(ctx, z, outW, outH);
+          }
+        });
 
-      // Apply effect on each zone
-      zones.forEach(z => {
-        if (z.type === 'rect') {
-          const rx = Math.round(z.x * outW);
-          const ry = Math.round(z.y * outH);
-          const rw = Math.round(z.w * outW);
-          const rh = Math.round(z.h * outH);
-          applyRectEffect(ctx, rx, ry, rw, rh, outW, outH);
-        } else if (z.type === 'brush') {
-          applyBrushEffect(ctx, z, outW, outH);
-        }
-      });
-
-      if (frame % 8 === 0) {
-        setProgress(10 + (frame/totalFrames)*82, 'Traitement...', `Image ${frame+1} / ${totalFrames}`);
-        await new Promise(res => setTimeout(res, 0));
+        // Update progress
+        const pct = 10 + (srcVid.currentTime / duration) * 82;
+        setProgress(pct, 'Traitement en cours...', `${Math.round(srcVid.currentTime)}s / ${Math.round(duration)}s — vitesse normale`);
       }
+
+      requestAnimationFrame(drawFrame);
     }
 
+    // Start video + draw loop simultaneously
+    requestAnimationFrame(drawFrame);
+    srcVid.play();
+
+    // Wait for video to finish
+    await new Promise(res => { srcVid.onended = res; });
+
+    // Stop everything
+    rafRunning = false;
+    await new Promise(res => setTimeout(res, 200)); // flush last frames
     rec.stop();
     await recDone;
 
-    setProgress(96, 'Finalisation...', 'Assemblage');
+    setProgress(96, 'Finalisation...', 'Assemblage de la vidéo');
     const blob = new Blob(chunks, { type: mimeType });
     const outUrl = URL.createObjectURL(blob);
-    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
 
     setProgress(100, '✅ Terminé !', 'Filigrane supprimé !');
     setTimeout(() => {
@@ -794,7 +808,7 @@ async function process() {
       document.getElementById('resultVideo').src = outUrl;
       const dl = document.getElementById('dlBtn');
       dl.href = outUrl;
-      dl.download = 'clean_' + (videoFile.name.replace(/\.[^.]+$/,'') || 'video') + '.' + ext;
+      dl.download = 'clean_' + (videoFile.name.replace(/\.[^.]+$/,'') || 'video') + '.webm';
       document.getElementById('resultCard').classList.add('show');
       document.getElementById('resultCard').scrollIntoView({ behavior:'smooth' });
     }, 500);
